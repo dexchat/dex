@@ -579,14 +579,16 @@ func (m *Model) getOrCreateBuffer(server, channel string) *Buffer {
 	// DM buffers have no NAMES-derived member list, so leave channelMembers
 	// unset there; otherwise every DM peer would be treated as "not in the
 	// channel" and rendered with the inactive/gray nick color.
-	if irc.IsChannel(channel) {
+	isChannel := irc.IsChannel(channel)
+	if isChannel {
 		buf.Chat.SetChannelMembers(&buf.Users)
 	}
 
 	m.buffers[key] = buf
 	m.channels, _ = m.channels.Update(channels.NewBufferMsg{
-		Server: server,
-		Buffer: channel,
+		Server:    server,
+		Buffer:    channel,
+		IsChannel: isChannel,
 	})
 	return buf
 }

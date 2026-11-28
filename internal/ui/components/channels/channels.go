@@ -11,7 +11,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/dexchat/dex/internal/config"
-	"github.com/dexchat/dex/internal/irc"
 	"github.com/dexchat/dex/internal/ui/styles"
 )
 
@@ -48,10 +47,13 @@ type ActivityUpdateMsg struct {
 	MentionCount      int
 }
 
-// NewBufferMsg is a custom message type used to notify this component to add a new buffer in the tree
+// NewBufferMsg notifies this component to add a new buffer to the tree.
+// IsChannel tells channels apart from direct messages, which are listed after
+// them.
 type NewBufferMsg struct {
-	Server string
-	Buffer string
+	Server    string
+	Buffer    string
+	IsChannel bool
 }
 
 // RemoveBufferMsg removes a buffer entry from the sidebar. SelectServer
@@ -67,6 +69,7 @@ type RemoveBufferMsg struct {
 type node struct {
 	name                        string
 	isServer                    bool
+	isChannel                   bool
 	parent                      string
 	mentionCount                int
 	notificationCount           int
@@ -98,15 +101,17 @@ func New(theme styles.Theme, servers []*config.Server) Model {
 			isServer: true,
 		})
 
-		channels := slices.Clone(server.Channels)
-		slices.SortFunc(channels, compareBufferNames)
-		for _, channel := range channels {
+		// The configuration lists only channels.
+		start := len(items)
+		for _, channel := range server.Channels {
 			items = append(items, node{
-				name:     channel,
-				isServer: false,
-				parent:   server.Name,
+				name:      channel,
+				isServer:  false,
+				isChannel: true,
+				parent:    server.Name,
 			})
 		}
+		slices.SortFunc(items[start:], compareBufferNodes)
 	}
 
 	vp := viewport.New(
@@ -181,12 +186,13 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m.updateContent(), nil
 	case NewBufferMsg:
-		insertIdx := m.bufferInsertIndex(msg.Server, msg.Buffer)
 		newNode := node{
-			name:     msg.Buffer,
-			isServer: false,
-			parent:   msg.Server,
+			name:      msg.Buffer,
+			isServer:  false,
+			isChannel: msg.IsChannel,
+			parent:    msg.Server,
 		}
+		insertIdx := m.bufferInsertIndex(msg.Server, newNode)
 		m.nodes = slices.Insert(m.nodes, insertIdx, newNode)
 		// Keep the cursor on the entry it pointed at before the insertion.
 		if len(m.nodes) > 1 && insertIdx <= m.cursor {
@@ -232,7 +238,7 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 // group, so the sidebar order depends only on which buffers exist and not on
 // the order in which they were created. A buffer for an unknown server goes to
 // the end of the list.
-func (m Model) bufferInsertIndex(server, buffer string) int {
+func (m Model) bufferInsertIndex(server string, buffer node) int {
 	serverIdx := slices.IndexFunc(m.nodes, func(n node) bool {
 		return n.isServer && n.name == server
 	})
@@ -240,26 +246,26 @@ func (m Model) bufferInsertIndex(server, buffer string) int {
 		return len(m.nodes)
 	}
 	for i := serverIdx + 1; i < len(m.nodes); i++ {
-		if m.nodes[i].isServer || compareBufferNames(buffer, m.nodes[i].name) < 0 {
+		if m.nodes[i].isServer || compareBufferNodes(buffer, m.nodes[i]) < 0 {
 			return i
 		}
 	}
 	return len(m.nodes)
 }
 
-// compareBufferNames orders channels before direct messages, then names
+// compareBufferNodes orders channels before direct messages, then names
 // case-insensitively, as IRC treats them. The exact spelling breaks ties so
 // the order stays deterministic.
-func compareBufferNames(a, b string) int {
-	if aChannel, bChannel := irc.IsChannel(a), irc.IsChannel(b); aChannel != bChannel {
-		if aChannel {
+func compareBufferNodes(a, b node) int {
+	if a.isChannel != b.isChannel {
+		if a.isChannel {
 			return -1
 		}
 		return 1
 	}
 	return cmp.Or(
-		strings.Compare(strings.ToLower(a), strings.ToLower(b)),
-		strings.Compare(a, b),
+		strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)),
+		strings.Compare(a.name, b.name),
 	)
 }
 

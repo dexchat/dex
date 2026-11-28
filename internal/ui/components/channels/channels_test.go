@@ -396,14 +396,14 @@ func TestNewBufferOrderDoesNotDependOnCreationOrder(t *testing.T) {
 		{
 			{Server: "libera", Buffer: "Bob"},
 			{Server: "oftc", Buffer: "carol"},
-			{Server: "libera", Buffer: "#zeta"},
+			{Server: "libera", Buffer: "#zeta", IsChannel: true},
 			{Server: "libera", Buffer: "alice"},
-			{Server: "libera", Buffer: "#alpha"},
+			{Server: "libera", Buffer: "#alpha", IsChannel: true},
 		},
 		{
-			{Server: "libera", Buffer: "#alpha"},
+			{Server: "libera", Buffer: "#alpha", IsChannel: true},
 			{Server: "libera", Buffer: "alice"},
-			{Server: "libera", Buffer: "#zeta"},
+			{Server: "libera", Buffer: "#zeta", IsChannel: true},
 			{Server: "oftc", Buffer: "carol"},
 			{Server: "libera", Buffer: "Bob"},
 		},
@@ -430,7 +430,7 @@ func TestNewBufferKeepsCursorOnSelectedEntry(t *testing.T) {
 		t.Fatal("expected #debian to be selectable")
 	}
 
-	m, _ = m.Update(NewBufferMsg{Server: "libera", Buffer: "#alpha"})
+	m, _ = m.Update(NewBufferMsg{Server: "libera", Buffer: "#alpha", IsChannel: true})
 
 	want := ChannelSelectionMsg{Server: "oftc", Channel: "#debian"}
 	if got := m.Selected(); got != want {
