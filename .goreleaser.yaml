@@ -102,6 +102,13 @@ chocolateys:
     # the package when that happens.
     skip_publish: true
 
+git:
+  # The rolling tip prerelease tag is not a version. Without this, it is
+  # picked as the current or previous tag once it points at an ancestor of
+  # HEAD, and snapshot or release versioning fails.
+  ignore_tags:
+    - tip
+
 snapshot:
   version_template: "{{ incpatch .Version }}-next-{{ .ShortCommit }}"
 
