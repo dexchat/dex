@@ -373,3 +373,67 @@ func TestNoneThemeSelectionReversesTerminalColors(t *testing.T) {
 		t.Fatalf("expected selected row to use reverse video, got %q", view)
 	}
 }
+
+func sidebarNames(m Model) []string {
+	names := make([]string, 0, len(m.nodes))
+	for _, n := range m.nodes {
+		names = append(names, n.name)
+	}
+	return names
+}
+
+func TestNewBufferOrderDoesNotDependOnCreationOrder(t *testing.T) {
+	servers := []*config.Server{
+		{Name: "libera", Channels: []string{"#go", "#Dex"}},
+		{Name: "oftc", Channels: []string{"#debian"}},
+	}
+	want := []string{
+		"libera", "#alpha", "#Dex", "#go", "#zeta", "alice", "Bob",
+		"oftc", "#debian", "carol",
+	}
+
+	orders := [][]NewBufferMsg{
+		{
+			{Server: "libera", Buffer: "Bob"},
+			{Server: "oftc", Buffer: "carol"},
+			{Server: "libera", Buffer: "#zeta"},
+			{Server: "libera", Buffer: "alice"},
+			{Server: "libera", Buffer: "#alpha"},
+		},
+		{
+			{Server: "libera", Buffer: "#alpha"},
+			{Server: "libera", Buffer: "alice"},
+			{Server: "libera", Buffer: "#zeta"},
+			{Server: "oftc", Buffer: "carol"},
+			{Server: "libera", Buffer: "Bob"},
+		},
+	}
+	for i, msgs := range orders {
+		m := New(themes.None(), servers)
+		for _, msg := range msgs {
+			m, _ = m.Update(msg)
+		}
+		if got := sidebarNames(m); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("order %d: got %v, want %v", i, got, want)
+		}
+	}
+}
+
+func TestNewBufferKeepsCursorOnSelectedEntry(t *testing.T) {
+	servers := []*config.Server{
+		{Name: "libera", Channels: []string{"#go"}},
+		{Name: "oftc", Channels: []string{"#debian"}},
+	}
+	m := New(themes.None(), servers)
+	m, ok := m.Select("oftc", "#debian")
+	if !ok {
+		t.Fatal("expected #debian to be selectable")
+	}
+
+	m, _ = m.Update(NewBufferMsg{Server: "libera", Buffer: "#alpha"})
+
+	want := ChannelSelectionMsg{Server: "oftc", Channel: "#debian"}
+	if got := m.Selected(); got != want {
+		t.Fatalf("selection moved to %+v, want %+v", got, want)
+	}
+}

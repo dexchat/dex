@@ -1,7 +1,9 @@
 package channels
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/dexchat/dex/internal/config"
+	"github.com/dexchat/dex/internal/irc"
 	"github.com/dexchat/dex/internal/ui/styles"
 )
 
@@ -95,7 +98,9 @@ func New(theme styles.Theme, servers []*config.Server) Model {
 			isServer: true,
 		})
 
-		for _, channel := range server.Channels {
+		channels := slices.Clone(server.Channels)
+		slices.SortFunc(channels, compareBufferNames)
+		for _, channel := range channels {
 			items = append(items, node{
 				name:     channel,
 				isServer: false,
@@ -176,28 +181,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		return m.updateContent(), nil
 	case NewBufferMsg:
-		// find the position to insert: after the server and its existing channels
-		insertIdx := len(m.nodes) // default to end
-		for i, existingNode := range m.nodes {
-			if existingNode.isServer && existingNode.name == msg.Server {
-				// found the server, now find where its channels end
-				insertIdx = i + 1
-				for j := i + 1; j < len(m.nodes); j++ {
-					if m.nodes[j].isServer {
-						break // hit the next server
-					}
-					insertIdx = j + 1
-				}
-				break
-			}
-		}
+		insertIdx := m.bufferInsertIndex(msg.Server, msg.Buffer)
 		newNode := node{
 			name:     msg.Buffer,
 			isServer: false,
 			parent:   msg.Server,
 		}
-		// insert at the correct position
-		m.nodes = append(m.nodes[:insertIdx], append([]node{newNode}, m.nodes[insertIdx:]...)...)
+		m.nodes = slices.Insert(m.nodes, insertIdx, newNode)
+		// Keep the cursor on the entry it pointed at before the insertion.
+		if len(m.nodes) > 1 && insertIdx <= m.cursor {
+			m.cursor++
+		}
 		return m.updateContent(), nil
 	case RemoveBufferMsg:
 		removeIdx := -1
@@ -232,6 +226,41 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 	default:
 		return m, nil
 	}
+}
+
+// bufferInsertIndex returns the position of a new buffer inside its server's
+// group, so the sidebar order depends only on which buffers exist and not on
+// the order in which they were created. A buffer for an unknown server goes to
+// the end of the list.
+func (m Model) bufferInsertIndex(server, buffer string) int {
+	serverIdx := slices.IndexFunc(m.nodes, func(n node) bool {
+		return n.isServer && n.name == server
+	})
+	if serverIdx < 0 {
+		return len(m.nodes)
+	}
+	for i := serverIdx + 1; i < len(m.nodes); i++ {
+		if m.nodes[i].isServer || compareBufferNames(buffer, m.nodes[i].name) < 0 {
+			return i
+		}
+	}
+	return len(m.nodes)
+}
+
+// compareBufferNames orders channels before direct messages, then names
+// case-insensitively, as IRC treats them. The exact spelling breaks ties so
+// the order stays deterministic.
+func compareBufferNames(a, b string) int {
+	if aChannel, bChannel := irc.IsChannel(a), irc.IsChannel(b); aChannel != bChannel {
+		if aChannel {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Or(
+		strings.Compare(strings.ToLower(a), strings.ToLower(b)),
+		strings.Compare(a, b),
+	)
 }
 
 func (m Model) SetSize(width, height int) Model {
