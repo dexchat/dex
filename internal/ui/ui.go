@@ -51,6 +51,9 @@ type Model struct {
 	ircClientManager *irc.ClientManager
 	notifier         notify.Notifier
 
+	// quitReason is the reason given to /quit, or empty for the default.
+	quitReason string
+
 	width          int
 	height         int
 	theme          styles.Theme
@@ -537,6 +540,12 @@ func (m *Model) calculateChatHeight() int {
 		return 0
 	}
 	return m.height
+}
+
+// QuitReason returns the reason given to /quit, or "" when the program was
+// not quit with one. Call it only after the program has stopped.
+func (m *Model) QuitReason() string {
+	return m.quitReason
 }
 
 func (m *Model) SetManager(manager *irc.ClientManager) {

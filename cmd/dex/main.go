@@ -36,7 +36,13 @@ func main() {
 	p := tea.NewProgram(tui)
 
 	ircClientManager := irc.NewClientManager(cfg.Servers)
-	defer ircClientManager.DisconnectAll(quitMessage())
+	defer func() {
+		reason := tui.QuitReason()
+		if reason == "" {
+			reason = quitMessage()
+		}
+		ircClientManager.DisconnectAll(reason)
+	}()
 
 	tui.SetManager(ircClientManager)
 

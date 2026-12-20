@@ -1676,6 +1676,30 @@ func TestSelectingBufferPersistsReadMarker(t *testing.T) {
 	}
 }
 
+func TestQuitCommandRecordsReasonAndQuits(t *testing.T) {
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	m := newActivityTestModel()
+	buf := m.getActiveBuffer()
+
+	cmd := m.handleCommand(buf, commands.Command{Name: "quit", Args: []string{"gone", "fishing"}})
+	if cmd == nil {
+		t.Fatal("/quit returned no command")
+	}
+	for cmd != nil {
+		msg := cmd()
+		if _, ok := msg.(tea.QuitMsg); ok {
+			break
+		}
+		_, cmd = m.Update(msg)
+	}
+	if cmd == nil {
+		t.Fatal("/quit did not quit")
+	}
+	if got := m.QuitReason(); got != "gone fishing" {
+		t.Fatalf("QuitReason() = %q, want %q", got, "gone fishing")
+	}
+}
+
 func TestShutdownPersistsActiveBufferReadMarker(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	m := newActivityTestModel()

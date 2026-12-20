@@ -39,6 +39,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleQueryCommand(buffer, command.Args)
 	case "mode":
 		return m.handleModeCommand(buffer, command.Args)
+	case "quit":
+		return m.handleQuitCommand(buffer, command.Args)
 	case "nick":
 		return m.handleNickCommand(buffer, command.Args)
 	case "op":
@@ -325,6 +327,18 @@ func (m *Model) handleMemberModeCommand(buffer *Buffer, command commands.Command
 	return ircCommand(buffer, func() error {
 		return manager.SetChannelMemberMode(server, channel, mode, command.Args)
 	})
+}
+
+// handleQuitCommand exits dexchat. The optional reason is sent with QUIT to
+// every connected server once the program stops; see QuitReason.
+func (m *Model) handleQuitCommand(buffer *Buffer, args []string) tea.Cmd {
+	reason := strings.Join(args, " ")
+	if strings.ContainsAny(reason, "\r\n\x00") {
+		m.addCommandError(buffer, "error: invalid quit reason")
+		return nil
+	}
+	m.quitReason = reason
+	return m.requestShutdown()
 }
 
 // handleModeCommand queries or changes modes. The target is the first
