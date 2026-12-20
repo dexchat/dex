@@ -29,6 +29,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleMeCommand(buffer, command.Args)
 	case "msg":
 		return m.handleMsgCommand(buffer, command.Args)
+	case "query":
+		return m.handleQueryCommand(buffer, command.Args)
 	case "nick":
 		return m.handleNickCommand(buffer, command.Args)
 	case "op":
@@ -116,18 +118,9 @@ func (m *Model) handleMsgCommand(buffer *Buffer, args []string) tea.Cmd {
 
 	target := args[0]
 	message := strings.Join(args[1:], " ")
-	privateBuffer := m.getOrCreateBuffer(buffer.Server, target)
+	privateBuffer, selectCmd := m.openPrivateBuffer(buffer.Server, target)
 	if privateBuffer == nil {
 		return nil
-	}
-
-	// A /msg starts a private conversation immediately. Unlike /join, no
-	// server event is needed to discover this buffer.
-	m.activeBuffer = privateBuffer.Key
-	m.clearBufferActivity(privateBuffer.Key)
-	privateBuffer.Chat.SetSize(m.calculateChatWidth(), m.calculateChatHeight())
-	if m.directMessages.Add(buffer.Server, target) {
-		m.directMessagesDirty = true
 	}
 
 	now := time.Now()
@@ -136,7 +129,31 @@ func (m *Model) handleMsgCommand(buffer *Buffer, args []string) tea.Cmd {
 		Username:  privateBuffer.Chat.Nickname(),
 		Text:      message,
 	})
-	return m.sendMessageCmd(privateBuffer, message)
+	return tea.Batch(selectCmd, m.sendMessageCmd(privateBuffer, message))
+}
+
+func (m *Model) handleQueryCommand(buffer *Buffer, args []string) tea.Cmd {
+	if len(args) != 1 || irc.IsChannel(args[0]) || strings.ContainsAny(args[0], ",:@!\x00") {
+		m.addCommandError(buffer, "usage: /query <nick>")
+		return nil
+	}
+
+	_, cmd := m.openPrivateBuffer(buffer.Server, args[0])
+	return cmd
+}
+
+func (m *Model) openPrivateBuffer(server, nick string) (*Buffer, tea.Cmd) {
+	buffer := m.getOrCreateBuffer(server, nick)
+	if buffer == nil {
+		return nil, nil
+	}
+
+	if m.directMessages.Add(server, nick) {
+		m.directMessagesDirty = true
+	}
+	var cmds []tea.Cmd
+	m.selectBuffer(server, nick, &cmds)
+	return buffer, tea.Batch(cmds...)
 }
 
 func (m *Model) handleMeCommand(buffer *Buffer, args []string) tea.Cmd {

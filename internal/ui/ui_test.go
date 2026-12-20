@@ -740,6 +740,30 @@ func TestMsgCreatesAndSelectsPrivateBuffer(t *testing.T) {
 	}
 }
 
+func TestQueryOpensPrivateBufferWithoutSendingMessage(t *testing.T) {
+	m := newActivityTestModel()
+	server := m.getActiveBuffer()
+
+	_, _ = submitChat(m, "/query Alice")
+
+	key := makeBufferKey(server.Server, "Alice")
+	private := m.buffers[key]
+	if private == nil || m.activeBuffer != key || m.lastBuffer != server.Key {
+		t.Fatal("/query should select the private buffer and remember the previous buffer")
+	}
+	if private.historyState != historyLoading || !m.directMessagesDirty {
+		t.Fatal("/query should request stored history and save the private buffer")
+	}
+	if view := plainText(private.Chat.View()); strings.Contains(view, "/query Alice") {
+		t.Fatalf("/query should not echo a chat message:\n%s", view)
+	}
+
+	_, _ = submitChat(m, "/query alice")
+	if m.buffers[key] != private || m.activeBuffer != key {
+		t.Fatal("/query should reuse the existing private buffer regardless of nick case")
+	}
+}
+
 func TestMsgWithoutTargetOrMessageShowsUsage(t *testing.T) {
 	m := newActivityTestModel()
 	active := m.getActiveBuffer()
