@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lrstanley/girc"
 	"github.com/dexchat/dex/internal/config"
+	"github.com/lrstanley/girc"
 )
 
 // ClientManager handles multiple clients/server connections
@@ -169,6 +169,20 @@ func (m *ClientManager) List(server, channel string) error {
 		return nil
 	}
 	client.Cmd.List(channel)
+	return nil
+}
+
+// Away sets the away message on server. An empty reason clears it.
+func (m *ClientManager) Away(server, reason string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	if strings.ContainsAny(reason, "\r\n\x00") {
+		return fmt.Errorf("irc: invalid away message")
+	}
+
+	client.Cmd.Away(reason)
 	return nil
 }
 

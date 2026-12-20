@@ -66,7 +66,8 @@ func (c *Client) onEvent(client *girc.Client, e girc.Event) {
 		c.Config.SASL = nil
 		c.onServerMessage(client, e)
 		c.onNickUpdate(client, e)
-	case girc.RPL_MOTDSTART, girc.RPL_MOTD, girc.RPL_ENDOFMOTD:
+	case girc.RPL_MOTDSTART, girc.RPL_MOTD, girc.RPL_ENDOFMOTD,
+		girc.RPL_NOWAWAY, girc.RPL_UNAWAY:
 		c.onServerMessage(client, e)
 
 	case girc.ERR_NOCHANMODES, girc.ERR_INVITEONLYCHAN, girc.ERR_RESTRICTED,

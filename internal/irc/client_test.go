@@ -453,6 +453,58 @@ func TestListRepliesAreQueuedForServerBuffer(t *testing.T) {
 	}
 }
 
+func TestAwaySetsAndClearsReason(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	for _, reason := range []string{"out for lunch", ""} {
+		if err := manager.Away("testnet", reason); err != nil {
+			t.Fatal(err)
+		}
+		timeout := time.After(2 * time.Second)
+	read:
+		for {
+			select {
+			case line := <-lines:
+				event := girc.ParseEvent(line)
+				if event == nil || event.Command != girc.AWAY {
+					continue
+				}
+				if reason == "" && len(event.Params) != 0 ||
+					reason != "" && (len(event.Params) != 1 || event.Params[0] != reason) {
+					t.Fatalf("unexpected AWAY parameters for %q: %v", reason, event.Params)
+				}
+				break read
+			case <-timeout:
+				t.Fatalf("timed out waiting for AWAY with reason %q", reason)
+			}
+		}
+	}
+}
+
+func TestAwayConfirmationGoesToServerBuffer(t *testing.T) {
+	for _, command := range []string{girc.RPL_NOWAWAY, girc.RPL_UNAWAY} {
+		client := NewClient("testnet", &config.Server{
+			Address: "irc.example.test", Port: 6667, Nickname: "tester",
+		})
+		client.onEvent(client.Client, girc.Event{
+			Command: command,
+			Params:  []string{"tester", "Away status changed"},
+		})
+		messages := queuedMessages(client)
+		if len(messages) != 1 || messages[0].Server != "testnet" ||
+			messages[0].Buffer != "" || messages[0].Text != "Away status changed" ||
+			messages[0].Type != MessageTypeServer {
+			t.Fatalf("unexpected %s confirmation: %+v", command, messages)
+		}
+	}
+}
+
 func TestWhoisRepliesAreFormattedForServerBuffer(t *testing.T) {
 	signon := time.Date(2026, 9, 25, 10, 30, 0, 0, time.Local).Unix()
 	tests := []struct {

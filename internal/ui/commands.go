@@ -13,6 +13,8 @@ import (
 
 func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd {
 	switch command.Name {
+	case "away", "back":
+		return m.handleAwayCommand(buffer, command)
 	case "help":
 		m.showHelp()
 	case "join":
@@ -130,6 +132,27 @@ func (m *Model) handleMsgCommand(buffer *Buffer, args []string) tea.Cmd {
 		Text:      message,
 	})
 	return tea.Batch(selectCmd, m.sendMessageCmd(privateBuffer, message))
+}
+
+func (m *Model) handleAwayCommand(buffer *Buffer, command commands.Command) tea.Cmd {
+	reason := strings.Join(command.Args, " ")
+	if command.Name == "back" {
+		if len(command.Args) != 0 {
+			m.addCommandError(buffer, "usage: /back")
+			return nil
+		}
+	} else if reason == "" {
+		reason = "Away"
+	}
+
+	manager := m.ircClientManager
+	if manager == nil {
+		return nil
+	}
+	server := buffer.Server
+	return ircCommand(buffer, func() error {
+		return manager.Away(server, reason)
+	})
 }
 
 func (m *Model) handleQueryCommand(buffer *Buffer, args []string) tea.Cmd {
