@@ -35,8 +35,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleQueryCommand(buffer, command.Args)
 	case "nick":
 		return m.handleNickCommand(buffer, command.Args)
-	case "op":
-		return m.handleOpCommand(buffer, command.Args)
+	case "op", "deop":
+		return m.handleOperatorCommand(buffer, command)
 	case "topic":
 		return m.handleTopicCommand(buffer, command.Args)
 	case "whois":
@@ -250,15 +250,13 @@ func (m *Model) handleNickCommand(buffer *Buffer, args []string) tea.Cmd {
 	})
 }
 
-// handleOpCommand gives channel operator status to one or more nicks. Only
-// a channel operator can do it; the server rejects it otherwise.
-func (m *Model) handleOpCommand(buffer *Buffer, args []string) tea.Cmd {
+func (m *Model) handleOperatorCommand(buffer *Buffer, command commands.Command) tea.Cmd {
 	if !buffer.isValid() || !irc.IsChannel(buffer.Buffer) {
-		m.addCommandError(buffer, "error: /op is only available in a channel")
+		m.addCommandError(buffer, "error: /"+command.Name+" is only available in a channel")
 		return nil
 	}
-	if len(args) == 0 {
-		m.addCommandError(buffer, "usage: /op <nick> [nick...]")
+	if len(command.Args) == 0 {
+		m.addCommandError(buffer, "usage: /"+command.Name+" <nick> [nick...]")
 		return nil
 	}
 
@@ -267,9 +265,8 @@ func (m *Model) handleOpCommand(buffer *Buffer, args []string) tea.Cmd {
 		return nil
 	}
 	server, channel := buffer.Server, buffer.Buffer
-	nicks := args
 	return ircCommand(buffer, func() error {
-		return manager.Op(server, channel, nicks)
+		return manager.SetChannelOperator(server, channel, command.Args, command.Name == "op")
 	})
 }
 

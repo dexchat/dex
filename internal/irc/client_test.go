@@ -453,6 +453,46 @@ func TestListRepliesAreQueuedForServerBuffer(t *testing.T) {
 	}
 }
 
+func TestChannelOperatorModes(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	for _, test := range []struct {
+		grant bool
+		mode  string
+	}{{true, "+o"}, {false, "-o"}} {
+		nicks := []string{"alice", "bob"}
+		if err := manager.SetChannelOperator("testnet", "#go", nicks, test.grant); err != nil {
+			t.Fatal(err)
+		}
+		for _, nick := range nicks {
+			want := "MODE #go " + test.mode + " " + nick
+			timeout := time.After(2 * time.Second)
+		read:
+			for {
+				select {
+				case line := <-lines:
+					event := girc.ParseEvent(line)
+					if event == nil || event.Command != girc.MODE {
+						continue
+					}
+					if got := event.Command + " " + strings.Join(event.Params, " "); got != want {
+						t.Fatalf("got %q, want %q", got, want)
+					}
+					break read
+				case <-timeout:
+					t.Fatalf("timed out waiting for %q", want)
+				}
+			}
+		}
+	}
+}
+
 func TestAwaySetsAndClearsReason(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

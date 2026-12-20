@@ -229,9 +229,8 @@ func (m *ClientManager) SetTopic(server, channel, topic string) error {
 	return nil
 }
 
-// Op gives channel operator status to each nick. The server announces each
-// change to the channel with a MODE event or rejects it with an error numeric.
-func (m *ClientManager) Op(server, channel string, nicks []string) error {
+// SetChannelOperator grants or removes channel operator status for each nick.
+func (m *ClientManager) SetChannelOperator(server, channel string, nicks []string, grant bool) error {
 	client, err := m.connectedClient(server)
 	if err != nil {
 		return err
@@ -242,9 +241,14 @@ func (m *ClientManager) Op(server, channel string, nicks []string) error {
 		}
 	}
 
+	mode := "-o"
+	if grant {
+		mode = "+o"
+	}
+
 	// One MODE per nick stays within the server's MODES limit.
 	for _, nick := range nicks {
-		client.Cmd.Mode(channel, "+o", nick)
+		client.Cmd.Mode(channel, mode, nick)
 	}
 	return nil
 }
