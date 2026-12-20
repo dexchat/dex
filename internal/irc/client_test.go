@@ -453,6 +453,42 @@ func TestListRepliesAreQueuedForServerBuffer(t *testing.T) {
 	}
 }
 
+func TestKickSendsOneCommandPerTarget(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	if err := manager.Kick("testnet", "#go", "alice", "please read the rules"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Kick("testnet", "#go", "bob", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range [][]string{{"#go", "alice", "please read the rules"}, {"#go", "bob"}} {
+		timeout := time.After(2 * time.Second)
+	read:
+		for {
+			select {
+			case line := <-lines:
+				event := girc.ParseEvent(line)
+				if event == nil || event.Command != girc.KICK {
+					continue
+				}
+				if !reflect.DeepEqual(event.Params, want) {
+					t.Fatalf("KICK params = %q, want %q", event.Params, want)
+				}
+				break read
+			case <-timeout:
+				t.Fatalf("timed out waiting for KICK %q", want)
+			}
+		}
+	}
+}
+
 func TestInviteSendsNickBeforeChannel(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

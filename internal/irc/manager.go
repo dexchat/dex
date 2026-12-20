@@ -243,6 +243,28 @@ func (m *ClientManager) Invite(server, channel, nick string) error {
 	return nil
 }
 
+// Kick asks the server to remove nick from channel.
+func (m *ClientManager) Kick(server, channel, nick, reason string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	if nick == "" || girc.IsValidChannel(nick) || strings.ContainsAny(nick, ", :\r\n\x00") {
+		return fmt.Errorf("irc: invalid nickname %s", nick)
+	}
+	if strings.ContainsAny(reason, "\r\n\x00") {
+		return fmt.Errorf("irc: invalid kick reason")
+	}
+
+	params := []string{channel, nick}
+	if reason != "" {
+		params = append(params, reason)
+	}
+	// girc v1.1.3 sends a second KICK when a reason is provided.
+	client.Send(&girc.Event{Command: girc.KICK, Params: params})
+	return nil
+}
+
 // SetChannelOperator grants or removes channel operator status for each nick.
 func (m *ClientManager) SetChannelOperator(server, channel string, nicks []string, grant bool) error {
 	client, err := m.connectedClient(server)

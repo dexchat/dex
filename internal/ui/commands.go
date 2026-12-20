@@ -21,6 +21,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleInviteCommand(buffer, command.Args)
 	case "join":
 		return m.handleJoinCommand(buffer, command.Args)
+	case "kick":
+		return m.handleKickCommand(buffer, command.Args)
 	case "leave":
 		return m.handleLeaveCommand(buffer, command.Args)
 	case "part":
@@ -269,6 +271,27 @@ func (m *Model) handleInviteCommand(buffer *Buffer, args []string) tea.Cmd {
 	server, channel, nick := buffer.Server, buffer.Buffer, args[0]
 	return ircCommand(buffer, func() error {
 		return manager.Invite(server, channel, nick)
+	})
+}
+
+func (m *Model) handleKickCommand(buffer *Buffer, args []string) tea.Cmd {
+	if !buffer.isValid() || !irc.IsChannel(buffer.Buffer) {
+		m.addCommandError(buffer, "error: /kick is only available in a channel")
+		return nil
+	}
+	if len(args) == 0 {
+		m.addCommandError(buffer, "usage: /kick <nick> [reason]")
+		return nil
+	}
+
+	manager := m.ircClientManager
+	if manager == nil {
+		return nil
+	}
+	server, channel, nick := buffer.Server, buffer.Buffer, args[0]
+	reason := strings.Join(args[1:], " ")
+	return ircCommand(buffer, func() error {
+		return manager.Kick(server, channel, nick, reason)
 	})
 }
 
