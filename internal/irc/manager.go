@@ -284,6 +284,23 @@ func (m *ClientManager) SetChannelMemberMode(server, channel, mode string, nicks
 	return nil
 }
 
+// Mode sends MODE for target. Without params it asks the server for the
+// current modes.
+func (m *ClientManager) Mode(server, target string, params []string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	for _, field := range append([]string{target}, params...) {
+		if field == "" || strings.ContainsAny(field, " \r\n\x00") {
+			return fmt.Errorf("irc: invalid mode parameter %q", field)
+		}
+	}
+
+	client.Send(&girc.Event{Command: girc.MODE, Params: append([]string{target}, params...)})
+	return nil
+}
+
 // SetChannelBan adds (+b) or removes (-b) a ban for each target. A target
 // without "!" or "@" is a nickname and becomes the mask nick!*@*.
 func (m *ClientManager) SetChannelBan(server, channel, mode string, targets []string) error {

@@ -73,7 +73,11 @@ func (c *Client) onEvent(client *girc.Client, e girc.Event) {
 	case girc.RPL_INVITING:
 		c.onInviteReply(e)
 
-	case girc.ERR_USERONCHANNEL, girc.ERR_NOCHANMODES, girc.ERR_INVITEONLYCHAN, girc.ERR_RESTRICTED,
+	case girc.RPL_CHANNELMODEIS, girc.RPL_UMODEIS:
+		c.onModeReply(e)
+
+	case girc.ERR_USERONCHANNEL, girc.ERR_UNKNOWNMODE, girc.ERR_UMODEUNKNOWNFLAG,
+		girc.ERR_USERSDONTMATCH, girc.ERR_NOCHANMODES, girc.ERR_INVITEONLYCHAN, girc.ERR_RESTRICTED,
 		girc.ERR_BANNEDFROMCHAN, girc.ERR_CHANNELISFULL, girc.ERR_BADCHANNELKEY,
 		girc.ERR_NOSUCHCHANNEL, girc.ERR_TOOMANYCHANNELS, girc.ERR_BADCHANMASK,
 		girc.ERR_NOTONCHANNEL, girc.ERR_CHANOPRIVSNEEDED, girc.ERR_USERNOTINCHANNEL:
@@ -698,6 +702,23 @@ func (c *Client) onDisconnect(client *girc.Client, _ girc.Event) {
 // errNickTooFast is sent by Solanum, UnrealIRCd, and other servers when
 // nickname changes are rate limited. girc has no constant for it.
 const errNickTooFast = "438"
+
+// onModeReply shows the answer to a MODE query. RPL_CHANNELMODEIS is
+// "<client> <channel> <modes> [args...]" and RPL_UMODEIS is
+// "<client> <modes>".
+func (c *Client) onModeReply(e girc.Event) {
+	var text string
+	switch {
+	case e.Command == girc.RPL_CHANNELMODEIS && len(e.Params) >= 3:
+		text = fmt.Sprintf("Mode of %s: %s", e.Params[1], strings.Join(e.Params[2:], " "))
+	case e.Command == girc.RPL_UMODEIS && len(e.Params) >= 2:
+		text = fmt.Sprintf("Your modes: %s", strings.Join(e.Params[1:], " "))
+	default:
+		return
+	}
+	e.Params = []string{text}
+	c.onServerMessage(nil, e)
+}
 
 func (c *Client) onInviteReply(e girc.Event) {
 	if len(e.Params) < 3 || !IsChannel(e.Params[2]) {

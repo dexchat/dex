@@ -533,6 +533,63 @@ func TestInviteReplyGoesToServerBuffer(t *testing.T) {
 	}
 }
 
+func TestModeSendsTargetAndParams(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	if err := manager.Mode("testnet", "#go", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Mode("testnet", "#go", []string{"+l", "20"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Mode("testnet", "#go", []string{"+m x"}); err == nil {
+		t.Fatal("expected an error for a parameter with a space")
+	}
+	for _, want := range []string{"MODE #go", "MODE #go +l 20"} {
+		timeout := time.After(2 * time.Second)
+	read:
+		for {
+			select {
+			case line := <-lines:
+				event := girc.ParseEvent(line)
+				if event == nil || event.Command != girc.MODE {
+					continue
+				}
+				if got := event.Command + " " + strings.Join(event.Params, " "); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				break read
+			case <-timeout:
+				t.Fatalf("timed out waiting for %q", want)
+			}
+		}
+	}
+}
+
+func TestModeRepliesGoToServerBuffer(t *testing.T) {
+	client := NewClient("testnet", &config.Server{
+		Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	})
+	client.onEvent(client.Client, girc.Event{
+		Command: girc.RPL_CHANNELMODEIS,
+		Params:  []string{"tester", "#go", "+lnt", "20"},
+	})
+	client.onEvent(client.Client, girc.Event{
+		Command: girc.RPL_UMODEIS,
+		Params:  []string{"tester", "+iw"},
+	})
+	messages := queuedMessages(client)
+	if len(messages) != 2 || messages[0].Text != "Mode of #go: +lnt 20" || messages[1].Text != "Your modes: +iw" {
+		t.Fatalf("unexpected mode replies: %+v", messages)
+	}
+}
+
 func TestChannelBanModes(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

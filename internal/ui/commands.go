@@ -37,6 +37,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleMsgCommand(buffer, command.Args)
 	case "query":
 		return m.handleQueryCommand(buffer, command.Args)
+	case "mode":
+		return m.handleModeCommand(buffer, command.Args)
 	case "nick":
 		return m.handleNickCommand(buffer, command.Args)
 	case "op":
@@ -322,6 +324,34 @@ func (m *Model) handleMemberModeCommand(buffer *Buffer, command commands.Command
 	server, channel := buffer.Server, buffer.Buffer
 	return ircCommand(buffer, func() error {
 		return manager.SetChannelMemberMode(server, channel, mode, command.Args)
+	})
+}
+
+// handleModeCommand queries or changes modes. The target is the first
+// argument when it is a channel or nickname, and the active channel when
+// the first argument is a mode string such as +m.
+func (m *Model) handleModeCommand(buffer *Buffer, args []string) tea.Cmd {
+	if !buffer.isValid() {
+		return nil
+	}
+	target, rest := "", args
+	switch {
+	case len(args) > 0 && !strings.HasPrefix(args[0], "+") && !strings.HasPrefix(args[0], "-"):
+		target, rest = args[0], args[1:]
+	case irc.IsChannel(buffer.Buffer):
+		target = buffer.Buffer
+	default:
+		m.addCommandError(buffer, "usage: /mode [channel|nick] [modes [args...]]")
+		return nil
+	}
+
+	manager := m.ircClientManager
+	if manager == nil {
+		return nil
+	}
+	server := buffer.Server
+	return ircCommand(buffer, func() error {
+		return manager.Mode(server, target, rest)
 	})
 }
 
