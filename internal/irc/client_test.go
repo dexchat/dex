@@ -533,6 +533,47 @@ func TestInviteReplyGoesToServerBuffer(t *testing.T) {
 	}
 }
 
+func TestChannelBanModes(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	if err := manager.SetChannelBan("testnet", "#go", "+b", []string{"alice", "*!*@bad.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetChannelBan("testnet", "#go", "-b", []string{"alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SetChannelBan("testnet", "#go", "+b", []string{"a b"}); err == nil {
+		t.Fatal("expected an error for a mask with a space")
+	}
+	for _, want := range []string{
+		"MODE #go +b alice!*@*", "MODE #go +b *!*@bad.example", "MODE #go -b alice!*@*",
+	} {
+		timeout := time.After(2 * time.Second)
+	read:
+		for {
+			select {
+			case line := <-lines:
+				event := girc.ParseEvent(line)
+				if event == nil || event.Command != girc.MODE {
+					continue
+				}
+				if got := event.Command + " " + strings.Join(event.Params, " "); got != want {
+					t.Fatalf("got %q, want %q", got, want)
+				}
+				break read
+			case <-timeout:
+				t.Fatalf("timed out waiting for %q", want)
+			}
+		}
+	}
+}
+
 func TestChannelMemberModes(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

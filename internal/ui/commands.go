@@ -43,6 +43,10 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleMemberModeCommand(buffer, command, "+o")
 	case "deop":
 		return m.handleMemberModeCommand(buffer, command, "-o")
+	case "ban":
+		return m.handleBanCommand(buffer, command, "+b")
+	case "unban":
+		return m.handleBanCommand(buffer, command, "-b")
 	case "voice":
 		return m.handleMemberModeCommand(buffer, command, "+v")
 	case "devoice":
@@ -318,6 +322,28 @@ func (m *Model) handleMemberModeCommand(buffer *Buffer, command commands.Command
 	server, channel := buffer.Server, buffer.Buffer
 	return ircCommand(buffer, func() error {
 		return manager.SetChannelMemberMode(server, channel, mode, command.Args)
+	})
+}
+
+// handleBanCommand adds or removes channel bans. A bare nick becomes the
+// mask nick!*@*.
+func (m *Model) handleBanCommand(buffer *Buffer, command commands.Command, mode string) tea.Cmd {
+	if !buffer.isValid() || !irc.IsChannel(buffer.Buffer) {
+		m.addCommandError(buffer, "error: /"+command.Name+" is only available in a channel")
+		return nil
+	}
+	if len(command.Args) == 0 {
+		m.addCommandError(buffer, "usage: /"+command.Name+" <nick|mask> [nick|mask...]")
+		return nil
+	}
+
+	manager := m.ircClientManager
+	if manager == nil {
+		return nil
+	}
+	server, channel := buffer.Server, buffer.Buffer
+	return ircCommand(buffer, func() error {
+		return manager.SetChannelBan(server, channel, mode, command.Args)
 	})
 }
 

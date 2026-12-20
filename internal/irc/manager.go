@@ -284,6 +284,31 @@ func (m *ClientManager) SetChannelMemberMode(server, channel, mode string, nicks
 	return nil
 }
 
+// SetChannelBan adds (+b) or removes (-b) a ban for each target. A target
+// without "!" or "@" is a nickname and becomes the mask nick!*@*.
+func (m *ClientManager) SetChannelBan(server, channel, mode string, targets []string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	masks := make([]string, len(targets))
+	for i, target := range targets {
+		if target == "" || strings.ContainsAny(target, ", \r\n\x00") {
+			return fmt.Errorf("irc: invalid ban mask %s", target)
+		}
+		masks[i] = target
+		if !strings.ContainsAny(target, "!@") {
+			masks[i] = target + "!*@*"
+		}
+	}
+
+	// One MODE per mask stays within the server's MODES limit.
+	for _, mask := range masks {
+		client.Cmd.Mode(channel, mode, mask)
+	}
+	return nil
+}
+
 func (m *ClientManager) client(server string) (*Client, error) {
 	client, ok := m.clients[server]
 	if !ok {
