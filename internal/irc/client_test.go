@@ -453,6 +453,50 @@ func TestListRepliesAreQueuedForServerBuffer(t *testing.T) {
 	}
 }
 
+func TestInviteSendsNickBeforeChannel(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	if err := manager.Invite("testnet", "#go", "alice"); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case line := <-lines:
+			event := girc.ParseEvent(line)
+			if event == nil || event.Command != girc.INVITE {
+				continue
+			}
+			if got := strings.Join(event.Params, " "); got != "alice #go" {
+				t.Fatalf("unexpected INVITE params: %q", got)
+			}
+			return
+		case <-timeout:
+			t.Fatal("timed out waiting for INVITE")
+		}
+	}
+}
+
+func TestInviteReplyGoesToServerBuffer(t *testing.T) {
+	client := NewClient("testnet", &config.Server{
+		Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	})
+	client.onEvent(client.Client, girc.Event{
+		Command: girc.RPL_INVITING,
+		Params:  []string{"tester", "alice", "#go"},
+	})
+	messages := queuedMessages(client)
+	if len(messages) != 1 || messages[0].Buffer != "" || messages[0].Text != "Invited alice to #go" {
+		t.Fatalf("unexpected invite confirmation: %+v", messages)
+	}
+}
+
 func TestChannelOperatorModes(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

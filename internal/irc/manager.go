@@ -229,6 +229,20 @@ func (m *ClientManager) SetTopic(server, channel, topic string) error {
 	return nil
 }
 
+// Invite asks the server to invite nick to channel.
+func (m *ClientManager) Invite(server, channel, nick string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	if nick == "" || girc.IsValidChannel(nick) || strings.ContainsAny(nick, ", :\r\n\x00") {
+		return fmt.Errorf("irc: invalid nickname %s", nick)
+	}
+
+	client.Cmd.Invite(channel, nick)
+	return nil
+}
+
 // SetChannelOperator grants or removes channel operator status for each nick.
 func (m *ClientManager) SetChannelOperator(server, channel string, nicks []string, grant bool) error {
 	client, err := m.connectedClient(server)

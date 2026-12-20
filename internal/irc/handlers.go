@@ -70,7 +70,10 @@ func (c *Client) onEvent(client *girc.Client, e girc.Event) {
 		girc.RPL_NOWAWAY, girc.RPL_UNAWAY:
 		c.onServerMessage(client, e)
 
-	case girc.ERR_NOCHANMODES, girc.ERR_INVITEONLYCHAN, girc.ERR_RESTRICTED,
+	case girc.RPL_INVITING:
+		c.onInviteReply(e)
+
+	case girc.ERR_USERONCHANNEL, girc.ERR_NOCHANMODES, girc.ERR_INVITEONLYCHAN, girc.ERR_RESTRICTED,
 		girc.ERR_BANNEDFROMCHAN, girc.ERR_CHANNELISFULL, girc.ERR_BADCHANNELKEY,
 		girc.ERR_NOSUCHCHANNEL, girc.ERR_TOOMANYCHANNELS, girc.ERR_BADCHANMASK,
 		girc.ERR_NOTONCHANNEL, girc.ERR_CHANOPRIVSNEEDED, girc.ERR_USERNOTINCHANNEL:
@@ -695,6 +698,14 @@ func (c *Client) onDisconnect(client *girc.Client, _ girc.Event) {
 // errNickTooFast is sent by Solanum, UnrealIRCd, and other servers when
 // nickname changes are rate limited. girc has no constant for it.
 const errNickTooFast = "438"
+
+func (c *Client) onInviteReply(e girc.Event) {
+	if len(e.Params) < 3 || !IsChannel(e.Params[2]) {
+		return
+	}
+	e.Params = []string{fmt.Sprintf("Invited %s to %s", e.Params[1], e.Params[2])}
+	c.onServerMessage(nil, e)
+}
 
 // onErrorReply shows an error numeric of the form
 // "<client> <subject> :<text>" in the server buffer, where subject is the
