@@ -265,8 +265,8 @@ func (m *ClientManager) Kick(server, channel, nick, reason string) error {
 	return nil
 }
 
-// SetChannelOperator grants or removes channel operator status for each nick.
-func (m *ClientManager) SetChannelOperator(server, channel string, nicks []string, grant bool) error {
+// SetChannelMemberMode applies a single membership mode change to each nick.
+func (m *ClientManager) SetChannelMemberMode(server, channel, mode string, nicks []string) error {
 	client, err := m.connectedClient(server)
 	if err != nil {
 		return err
@@ -275,11 +275,6 @@ func (m *ClientManager) SetChannelOperator(server, channel string, nicks []strin
 		if nick == "" || girc.IsValidChannel(nick) || strings.ContainsAny(nick, ", ") {
 			return fmt.Errorf("irc: invalid nickname %s", nick)
 		}
-	}
-
-	mode := "-o"
-	if grant {
-		mode = "+o"
 	}
 
 	// One MODE per nick stays within the server's MODES limit.

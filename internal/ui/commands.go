@@ -39,8 +39,14 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleQueryCommand(buffer, command.Args)
 	case "nick":
 		return m.handleNickCommand(buffer, command.Args)
-	case "op", "deop":
-		return m.handleOperatorCommand(buffer, command)
+	case "op":
+		return m.handleMemberModeCommand(buffer, command, "+o")
+	case "deop":
+		return m.handleMemberModeCommand(buffer, command, "-o")
+	case "voice":
+		return m.handleMemberModeCommand(buffer, command, "+v")
+	case "devoice":
+		return m.handleMemberModeCommand(buffer, command, "-v")
 	case "topic":
 		return m.handleTopicCommand(buffer, command.Args)
 	case "whois":
@@ -295,7 +301,7 @@ func (m *Model) handleKickCommand(buffer *Buffer, args []string) tea.Cmd {
 	})
 }
 
-func (m *Model) handleOperatorCommand(buffer *Buffer, command commands.Command) tea.Cmd {
+func (m *Model) handleMemberModeCommand(buffer *Buffer, command commands.Command, mode string) tea.Cmd {
 	if !buffer.isValid() || !irc.IsChannel(buffer.Buffer) {
 		m.addCommandError(buffer, "error: /"+command.Name+" is only available in a channel")
 		return nil
@@ -311,7 +317,7 @@ func (m *Model) handleOperatorCommand(buffer *Buffer, command commands.Command) 
 	}
 	server, channel := buffer.Server, buffer.Buffer
 	return ircCommand(buffer, func() error {
-		return manager.SetChannelOperator(server, channel, command.Args, command.Name == "op")
+		return manager.SetChannelMemberMode(server, channel, mode, command.Args)
 	})
 }
 

@@ -533,7 +533,7 @@ func TestInviteReplyGoesToServerBuffer(t *testing.T) {
 	}
 }
 
-func TestChannelOperatorModes(t *testing.T) {
+func TestChannelMemberModes(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
 	}})
@@ -542,16 +542,13 @@ func TestChannelOperatorModes(t *testing.T) {
 	lines := sentLines(t, client)
 	waitFor(t, "the connection", client.IsConnected)
 
-	for _, test := range []struct {
-		grant bool
-		mode  string
-	}{{true, "+o"}, {false, "-o"}} {
+	for _, mode := range []string{"+o", "-o", "+v", "-v"} {
 		nicks := []string{"alice", "bob"}
-		if err := manager.SetChannelOperator("testnet", "#go", nicks, test.grant); err != nil {
+		if err := manager.SetChannelMemberMode("testnet", "#go", mode, nicks); err != nil {
 			t.Fatal(err)
 		}
 		for _, nick := range nicks {
-			want := "MODE #go " + test.mode + " " + nick
+			want := "MODE #go " + mode + " " + nick
 			timeout := time.After(2 * time.Second)
 		read:
 			for {
