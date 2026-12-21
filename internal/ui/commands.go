@@ -37,6 +37,8 @@ func (m *Model) handleCommand(buffer *Buffer, command commands.Command) tea.Cmd 
 		return m.handleMsgCommand(buffer, command.Args)
 	case "query":
 		return m.handleQueryCommand(buffer, command.Args)
+	case "notice":
+		return m.handleNoticeCommand(buffer, command.Args)
 	case "mode":
 		return m.handleModeCommand(buffer, command.Args)
 	case "quit":
@@ -326,6 +328,28 @@ func (m *Model) handleMemberModeCommand(buffer *Buffer, command commands.Command
 	server, channel := buffer.Server, buffer.Buffer
 	return ircCommand(buffer, func() error {
 		return manager.SetChannelMemberMode(server, channel, mode, command.Args)
+	})
+}
+
+// handleNoticeCommand sends a NOTICE to a nickname or channel. It opens no
+// buffer: the notice is shown in the buffer it was sent from.
+func (m *Model) handleNoticeCommand(buffer *Buffer, args []string) tea.Cmd {
+	if !buffer.isValid() {
+		return nil
+	}
+	if len(args) < 2 {
+		m.addCommandError(buffer, "usage: /notice <target> <message>")
+		return nil
+	}
+
+	manager := m.ircClientManager
+	if manager == nil {
+		return nil
+	}
+	server, target, text := buffer.Server, args[0], strings.Join(args[1:], " ")
+	m.addCommandError(buffer, fmt.Sprintf("Notice to %s: %s", target, text))
+	return ircCommand(buffer, func() error {
+		return manager.Notice(server, target, text)
 	})
 }
 

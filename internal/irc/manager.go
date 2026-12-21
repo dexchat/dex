@@ -115,6 +115,26 @@ func (m *ClientManager) sendPrivmsg(server, target, text string, action bool) er
 	return nil
 }
 
+// Notice sends a NOTICE to a channel or nickname, in as many NOTICEs as its
+// length requires.
+func (m *ClientManager) Notice(server, target, text string) error {
+	client, err := m.connectedClient(server)
+	if err != nil {
+		return err
+	}
+	if target == "" || strings.ContainsAny(target, ", \r\n\x00") {
+		return fmt.Errorf("irc: invalid notice target %q", target)
+	}
+	if text == "" || strings.ContainsAny(text, "\r\n\x00") {
+		return fmt.Errorf("irc: invalid notice text")
+	}
+
+	for _, part := range splitMessage(text, client.maxMessageBytes(target, false)) {
+		client.Cmd.Notice(target, part)
+	}
+	return nil
+}
+
 func (m *ClientManager) Part(server, channel, reason string) error {
 	client, err := m.connectedClient(server)
 	if err != nil {

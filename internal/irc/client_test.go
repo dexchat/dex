@@ -590,6 +590,49 @@ func TestModeRepliesGoToServerBuffer(t *testing.T) {
 	}
 }
 
+func TestNoticeSendsNotice(t *testing.T) {
+	manager := NewClientManager([]*config.Server{{
+		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	}})
+	client := manager.clients["testnet"]
+	client.Config.AllowFlood = true
+	lines := sentLines(t, client)
+	waitFor(t, "the connection", client.IsConnected)
+
+	if err := manager.Notice("testnet", "alice", "hello there"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Notice("testnet", "bad target", "x"); err == nil {
+		t.Fatal("expected an error for a target with a space")
+	}
+	timeout := time.After(2 * time.Second)
+	for {
+		select {
+		case line := <-lines:
+			event := girc.ParseEvent(line)
+			if event == nil || event.Command != girc.NOTICE {
+				continue
+			}
+			if got := strings.Join(event.Params, "|"); got != "alice|hello there" {
+				t.Fatalf("unexpected NOTICE params: %q", got)
+			}
+			return
+		case <-timeout:
+			t.Fatal("timed out waiting for NOTICE")
+		}
+	}
+}
+
+func TestOwnNoticeEchoIsIgnored(t *testing.T) {
+	client := NewClient("testnet", &config.Server{
+		Address: "irc.example.test", Port: 6667, Nickname: "tester",
+	})
+	client.onServerMessage(client.Client, *girc.ParseEvent(":tester!u@h NOTICE alice :hi"))
+	if messages := queuedMessages(client); len(messages) != 0 {
+		t.Fatalf("own NOTICE echo was queued: %+v", messages)
+	}
+}
+
 func TestChannelBanModes(t *testing.T) {
 	manager := NewClientManager([]*config.Server{{
 		Name: "testnet", Address: "irc.example.test", Port: 6667, Nickname: "tester",

@@ -361,6 +361,12 @@ func (c *Client) onServerMessage(client *girc.Client, e girc.Event) {
 		return
 	}
 
+	// A server that echoes our own NOTICE back (echo-message) has nothing new
+	// to show: the UI already displayed it when it was sent.
+	if e.Command == girc.NOTICE && e.Source != nil && e.Source.Name == c.GetNick() {
+		return
+	}
+
 	// A NOTICE sent directly to us by a user (e.g. NickServ) is a private
 	// message, so route it like a PM/query. A NOTICE from the server itself,
 	// has no user@host and belongs in the server buffer; otherwise each
